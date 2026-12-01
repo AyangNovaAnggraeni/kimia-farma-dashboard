@@ -154,77 +154,76 @@ else:
 
 
 # =========================================================
-# 7. ANNUAL PERFORMANCE TABLE
+# 7. KEY BUSINESS INSIGHTS
 # =========================================================
 
-st.subheader("Annual Performance Summary")
+st.divider()
+
+st.subheader("Key Business Insights")
 
 if not filtered_df.empty:
 
-    annual_summary = aggregate_by_period(
+    annual_sales = aggregate_by_period(
         filtered_df,
         period_column="year",
     )
 
-    if not annual_summary.empty:
+    if not annual_sales.empty:
 
-        display_summary = annual_summary[
-            [
-                "year",
-                "nett_sales",
-                "total_transactions",
-                "average_transaction_value",
-                "estimated_gross_profit",
-                "estimated_gross_profit_margin",
-            ]
-        ].copy()
+        highest_year = annual_sales.loc[
+            annual_sales["nett_sales"].idxmax()
+        ]
 
-        display_summary = display_summary.rename(
-            columns={
-                "year": "Tahun",
-                "nett_sales": "Nett Sales",
-                "total_transactions": "Total Transaksi",
-                "average_transaction_value": "Average Transaction Value",
-                "estimated_gross_profit": "Estimated Gross Profit",
-                "estimated_gross_profit_margin": "Estimated GP Margin",
-            }
-        )
+        lowest_year = annual_sales.loc[
+            annual_sales["nett_sales"].idxmin()
+        ]
 
-        display_summary["Nett Sales"] = (
-            display_summary["Nett Sales"]
-            .apply(format_currency)
-        )
+        col1, col2 = st.columns(2)
 
-        display_summary["Total Transaksi"] = (
-            display_summary["Total Transaksi"]
-            .apply(format_number)
-        )
+        with col1:
+            st.metric(
+                label="Highest Sales Year",
+                value=str(int(highest_year["year"])),
+                help="Tahun dengan total nett sales tertinggi."
+            )
 
-        display_summary["Average Transaction Value"] = (
-            display_summary["Average Transaction Value"]
-            .apply(format_currency)
-        )
+        with col2:
+            st.metric(
+                label="Lowest Sales Year",
+                value=str(int(lowest_year["year"])),
+                help="Tahun dengan total nett sales terendah."
+            )
 
-        display_summary["Estimated Gross Profit"] = (
-            display_summary["Estimated Gross Profit"]
-            .apply(format_compact_currency)
-        )
+        if len(annual_sales) >= 2:
 
-        display_summary["Estimated GP Margin"] = (
-            display_summary["Estimated GP Margin"]
-            .apply(lambda value: f"{value * 100:.2f}%".replace(".", ","))
-        )
+            first_year = annual_sales.iloc[0]
+            last_year = annual_sales.iloc[-1]
 
-        st.dataframe(
-            display_summary,
-            hide_index=True,
-            use_container_width=True,
-        )
+            change = (
+                (
+                    last_year["nett_sales"]
+                    - first_year["nett_sales"]
+                )
+                / first_year["nett_sales"]
+                * 100
+                if first_year["nett_sales"] != 0
+                else None
+            )
+
+            if change is not None:
+
+                st.write(
+                    f"Perubahan nett sales dari "
+                    f"{int(first_year['year'])} hingga "
+                    f"{int(last_year['year'])}: "
+                    f"**{change:+.2f}%**"
+                )
 
 else:
 
     st.info(
-        "Ringkasan tahunan tidak tersedia karena data kosong."
+        "Insight tidak tersedia karena tidak ada data "
+        "untuk kombinasi filter yang dipilih."
     )
 
 
