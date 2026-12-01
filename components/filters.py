@@ -1,3 +1,4 @@
+
 import math
 import streamlit as st
 import pandas as pd
@@ -13,6 +14,12 @@ def render_filters(df: pd.DataFrame):
         filtered_df: Data dengan seluruh filter.
         comparison_df: Data dengan seluruh filter kecuali tahun.
         filter_state: Dictionary berisi pilihan filter pengguna.
+
+    Cascading filter:
+        - Kota mengikuti Provinsi yang dipilih.
+        - Jika Provinsi berubah, pilihan Kota yang tidak
+          relevan akan otomatis dihapus.
+        - Jika tidak ada Provinsi dipilih, semua Kota tersedia.
     """
 
     st.sidebar.header("Filter Analisis")
@@ -20,7 +27,10 @@ def render_filters(df: pd.DataFrame):
         "Atur periode dan kategori data untuk mengubah hasil analisis."
     )
 
-    # 1. Tahun
+    # =====================================================
+    # 1. TAHUN
+    # =====================================================
+
     years = sorted(
         df["year"].dropna().astype(int).unique().tolist()
     )
@@ -34,33 +44,85 @@ def render_filters(df: pd.DataFrame):
 
     st.sidebar.divider()
 
-    # 2. Provinsi
+    # =====================================================
+    # 2. PROVINSI
+    # =====================================================
+
     provinces = sorted(
         df["provinsi"].dropna().unique().tolist()
     )
 
+    # Inisialisasi state Provinsi.
+    if "filter_provinces" not in st.session_state:
+        st.session_state["filter_provinces"] = []
+
+    # Memastikan pilihan Provinsi masih valid.
+    st.session_state["filter_provinces"] = [
+        province
+        for province in st.session_state["filter_provinces"]
+        if province in provinces
+    ]
+
     selected_provinces = st.sidebar.multiselect(
         "Provinsi",
         options=provinces,
-        default=[],
-        help="Kosongkan untuk mencakup seluruh provinsi."
+        key="filter_provinces",
+        help="Pilih provinsi untuk membatasi pilihan kota."
     )
 
-    # 3. Kota
+    # =====================================================
+    # 3. KOTA (CASCADING FILTER)
+    # =====================================================
+
+    # Jika Provinsi dipilih, hanya tampilkan kota
+    # yang berasal dari Provinsi tersebut.
+    if selected_provinces:
+
+        province_filtered_df = df[
+            df["provinsi"].isin(selected_provinces)
+        ]
+
+    # Jika tidak ada Provinsi dipilih,
+    # tampilkan seluruh kota.
+    else:
+
+        province_filtered_df = df
+
     cities = sorted(
-        df["kota"].dropna().unique().tolist()
+        province_filtered_df["kota"]
+        .dropna()
+        .unique()
+        .tolist()
     )
+
+    # Inisialisasi state Kota.
+    if "filter_cities" not in st.session_state:
+        st.session_state["filter_cities"] = []
+
+    # Menghapus kota yang tidak lagi sesuai
+    # dengan Provinsi yang dipilih.
+    st.session_state["filter_cities"] = [
+        city
+        for city in st.session_state["filter_cities"]
+        if city in cities
+    ]
 
     selected_cities = st.sidebar.multiselect(
         "Kota",
         options=cities,
-        default=[],
-        help="Kosongkan untuk mencakup seluruh kota."
+        key="filter_cities",
+        help=(
+            "Pilihan kota menyesuaikan provinsi yang dipilih. "
+            "Kosongkan untuk mencakup seluruh kota yang tersedia."
+        )
     )
 
     st.sidebar.divider()
 
-    # 4. Kategori cabang
+    # =====================================================
+    # 4. KATEGORI CABANG
+    # =====================================================
+
     branch_categories = sorted(
         df["branch_category"].dropna().unique().tolist()
     )
@@ -71,7 +133,10 @@ def render_filters(df: pd.DataFrame):
         default=[]
     )
 
-    # 5. Kategori produk
+    # =====================================================
+    # 5. KATEGORI PRODUK
+    # =====================================================
+
     product_categories = sorted(
         df["product_category"].dropna().unique().tolist()
     )
@@ -84,7 +149,10 @@ def render_filters(df: pd.DataFrame):
 
     st.sidebar.divider()
 
-    # 6. Rentang diskon
+    # =====================================================
+    # 6. RENTANG DISKON
+    # =====================================================
+
     discount_values = pd.to_numeric(
         df["discount_percentage"],
         errors="coerce"
@@ -106,14 +174,16 @@ def render_filters(df: pd.DataFrame):
         help="Pilih rentang persentase diskon transaksi."
     )
 
-    # Konversi persen menjadi proporsi untuk menyesuaikan
-    # format nilai di dataset, misalnya 15% menjadi 0.15.
+    # Konversi persen menjadi proporsi.
     discount_range = (
         discount_range_percent[0] / 100,
         discount_range_percent[1] / 100
     )
 
-    # Terapkan seluruh filter
+    # =====================================================
+    # 7. TERAPKAN SELURUH FILTER
+    # =====================================================
+
     filtered_df, comparison_df = apply_filters(
         df,
         selected_years=selected_years,
@@ -123,6 +193,10 @@ def render_filters(df: pd.DataFrame):
         selected_product_categories=selected_product_categories,
         discount_range=discount_range
     )
+
+    # =====================================================
+    # 8. FILTER STATE
+    # =====================================================
 
     filter_state = {
         "selected_years": selected_years,
