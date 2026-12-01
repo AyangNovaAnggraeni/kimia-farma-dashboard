@@ -62,19 +62,19 @@ def format_compact_currency(value, decimals=2) -> str:
 
     if abs_value >= 1_000_000_000_000:
         scaled_value = value / 1_000_000_000_000
-        unit = "triliun"
+        unit = "T"
 
     elif abs_value >= 1_000_000_000:
         scaled_value = value / 1_000_000_000
-        unit = "miliar"
+        unit = "M"
 
     elif abs_value >= 1_000_000:
         scaled_value = value / 1_000_000
-        unit = "juta"
+        unit = "Jt"
 
     elif abs_value >= 1_000:
         scaled_value = value / 1_000
-        unit = "ribu"
+        unit = "Rb"
 
     else:
         return format_currency(value, decimals)
