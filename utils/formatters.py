@@ -19,12 +19,7 @@ def _format_decimal(value, decimals=2) -> str:
     """
     formatted = f"{float(value):,.{decimals}f}"
 
-    return (
-        formatted
-        .replace(",", "X")
-        .replace(".", ",")
-        .replace("X", ".")
-    )
+    return formatted.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def format_number(value, decimals=0) -> str:
@@ -52,7 +47,7 @@ def format_currency(value, decimals=0) -> str:
 def format_compact_currency(value, decimals=2) -> str:
     """
     Format Rupiah dalam satuan ringkas.
-    Contoh: 80.117.292.611 -> Rp80,12 miliar
+    Contoh: 80.117.292.611 -> Rp80,12 M
     """
     if _is_missing(value):
         return "N/A"
@@ -70,19 +65,16 @@ def format_compact_currency(value, decimals=2) -> str:
 
     elif abs_value >= 1_000_000:
         scaled_value = value / 1_000_000
-        unit = "Jt"
+        unit = "jt"
 
     elif abs_value >= 1_000:
         scaled_value = value / 1_000
-        unit = "Rb"
+        unit = "rb"
 
     else:
         return format_currency(value, decimals)
 
-    return (
-        f"Rp{_format_decimal(scaled_value, decimals)} "
-        f"{unit}"
-    )
+    return f"Rp{_format_decimal(scaled_value, decimals)} " f"{unit}"
 
 
 def format_percentage(value, decimals=2) -> str:
@@ -126,3 +118,6 @@ def format_rating(value, decimals=2) -> str:
         return "N/A"
 
     return f"{_format_decimal(value, decimals)} / 5"
+
+
+

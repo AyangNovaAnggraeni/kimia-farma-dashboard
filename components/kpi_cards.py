@@ -39,7 +39,7 @@ def render_kpi_cards(
     monthly_metrics: pd.DataFrame | None = None,
 ):
     """Menampilkan delapan KPI dan tren bulanan sesuai filter aktif."""
-    st.subheader("Business Performance Overview")
+    st.subheader("Ringkasan Kinerja Bisnis")
     if filtered_df.empty:
         st.warning("Tidak ada data untuk kombinasi filter yang dipilih.")
         return
@@ -76,7 +76,7 @@ def render_kpi_cards(
     primary_metrics = [
         {
             "key": "sales",
-            "label": "Nett Sales",
+            "label": "Penjualan Bersih",
             "value": format_compact_currency(kpis["nett_sales"]),
             "delta": _get_yoy_delta(yoy_result, "nett_sales"),
             "trend": "nett_sales",
@@ -84,7 +84,7 @@ def render_kpi_cards(
         },
         {
             "key": "transactions",
-            "label": "Total Transactions",
+            "label": "Jumlah Transaksi",
             "value": format_number(kpis["total_transactions"]),
             "delta": _get_yoy_delta(yoy_result, "transaction_id"),
             "trend": "total_transactions",
@@ -92,7 +92,7 @@ def render_kpi_cards(
         },
         {
             "key": "atv",
-            "label": "Average Transaction Value",
+            "label": "Rata-rata Nilai Transaksi",
             "value": format_currency(kpis["average_transaction_value"]),
             "delta": None,
             "trend": "average_transaction_value",
@@ -100,7 +100,7 @@ def render_kpi_cards(
         },
         {
             "key": "profit",
-            "label": "Estimated Gross Profit",
+            "label": "Estimasi Laba Kotor",
             "value": format_compact_currency(kpis["estimated_gross_profit"]),
             "delta": _get_yoy_delta(yoy_result, "estimated_gross_profit"),
             "trend": "estimated_gross_profit",
@@ -110,17 +110,17 @@ def render_kpi_cards(
 
     secondary_metrics = [
         (
-            "Estimated Gross Profit Margin",
+            "Margin Estimasi Laba Kotor",
             format_percentage(kpis["estimated_gross_profit_margin"]),
             "Estimasi laba kotor dibagi penjualan bersih.",
         ),
         (
-            "Average Transaction Rating",
+            "Rata-rata Rating Transaksi",
             format_rating(kpis["average_transaction_rating"]),
             "Rata-rata rating transaksi pada data terfilter.",
         ),
         (
-            "Average Branch Rating",
+            "Rata-rata Rating Cabang",
             format_rating(kpis["average_branch_rating"]),
             "Rata-rata rating unik per cabang pada data terfilter.",
         ),
@@ -171,3 +171,6 @@ def render_kpi_cards(
         )
     else:
         st.caption(f"Perbandingan YoY belum tersedia. {yoy_result.get('reason', '')}")
+
+
+
