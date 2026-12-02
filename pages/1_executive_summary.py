@@ -600,28 +600,43 @@ with city_tab, st.container(border=True, key="city-diagnostics"):
         )
 
 with yoy_tab, st.container(border=True, key="city-yoy-diagnostics"):
-    st.markdown("**5 Kota dengan Penurunan Penjualan YoY Terbesar**")
+    st.markdown("**Peringkat Perubahan Penjualan YoY Kota**")
+    yoy_rank = st.radio(
+        "Peringkat perubahan YoY kota",
+        ["5 Tertinggi", "5 Terendah"],
+        index=1,
+        horizontal=True,
+        key="city_yoy_rank",
+    )
+    highest_yoy = yoy_rank == "5 Tertinggi"
+    st.caption(
+        "5 Tertinggi menampilkan perubahan YoY terbesar; "
+        "5 Terendah menampilkan perubahan YoY terkecil (penurunan terbesar jika ada)."
+    )
     city_yoy, current_year, previous_year = calculate_city_yoy(filtered_df, comparison_df)
     st.caption(
         f"Perbandingan {current_year} terhadap {previous_year}. "
         "YoY memakai tahun terbaru yang dipilih dan tahun kalender sebelumnya, "
         "dengan filter wilayah, kategori, dan diskon yang sama."
     )
-    declines = (
-        city_yoy[city_yoy["yoy_percent"].lt(0)]
-        .sort_values(["yoy_percent", "provinsi", "kota"])
+    ranked_yoy = (
+        city_yoy[city_yoy["yoy_percent"].notna()]
+        .sort_values(
+            ["yoy_percent", "provinsi", "kota"],
+            ascending=[not highest_yoy, True, True],
+        )
         .head(5)
         .copy()
     )
-    if declines.empty:
-        st.info("Belum ada kota dengan penurunan YoY yang dapat ditampilkan untuk filter ini.")
+    if ranked_yoy.empty:
+        st.info("Data YoY kota yang dapat dibandingkan belum tersedia untuk filter ini.")
     else:
         figure = px.bar(
-            declines,
+            ranked_yoy,
             x="yoy_percent",
             y="location_label",
             orientation="h",
-            text=[format_yoy(value) for value in declines["yoy_percent"]],
+            text=[format_yoy(value) for value in ranked_yoy["yoy_percent"]],
             custom_data=[
                 "nett_sales_current",
                 "nett_sales_previous",
@@ -631,7 +646,9 @@ with yoy_tab, st.container(border=True, key="city-yoy-diagnostics"):
             ],
         )
         figure.update_traces(
-            marker_color="#DC2626",
+            marker_color=[
+                "#10B981" if value >= 0 else "#DC2626" for value in ranked_yoy["yoy_percent"]
+            ],
             textposition="outside",
             cliponaxis=False,
             hovertemplate=(
@@ -650,13 +667,18 @@ with yoy_tab, st.container(border=True, key="city-yoy-diagnostics"):
             ticksuffix="%",
             rangemode="tozero",
             gridcolor="#E8EDF5",
-            autorangeoptions=dict(include=declines["yoy_percent"].min() * 1.28),
+            autorangeoptions=dict(
+                include=[
+                    ranked_yoy["yoy_percent"].min() * 1.28,
+                    ranked_yoy["yoy_percent"].max() * 1.28,
+                ]
+            ),
         )
         figure.update_yaxes(
             title=None,
             showgrid=False,
             categoryorder="array",
-            categoryarray=declines["location_label"].tolist(),
+            categoryarray=ranked_yoy["location_label"].tolist(),
             autorange="reversed",
         )
         figure.update_layout(showlegend=False, bargap=0.3)
