@@ -1,201 +1,176 @@
-import streamlit as st
 import pandas as pd
+import streamlit as st
 
+from utils.aggregations import aggregate_by_period
 from utils.calculations import calculate_kpis
 from utils.comparisons import calculate_yoy
 from utils.formatters import (
-    format_currency,
     format_compact_currency,
+    format_currency,
     format_number,
     format_percentage,
-    format_yoy,
     format_rating,
+    format_yoy,
 )
 
 
 def _get_yoy_delta(yoy_result: dict, metric_name: str):
-    """
-    Mengambil persentase perubahan YoY untuk suatu metrik.
-    Mengembalikan None jika perbandingan tidak tersedia.
-    """
-
+    """Mengambil perubahan tahun terbaru terhadap tahun kalender sebelumnya."""
     if not yoy_result.get("available", False):
         return None
 
     metric_result = yoy_result["metrics"].get(metric_name)
-
     if metric_result is None:
         return None
 
     percentage_change = metric_result.get("percentage_change")
-
     if percentage_change is None:
         return None
 
     formatted = format_yoy(percentage_change)
-
     if percentage_change > 0:
         formatted = f"+{formatted}"
-
     return f"{formatted} YoY"
 
 
 def render_kpi_cards(
     filtered_df: pd.DataFrame,
     comparison_df: pd.DataFrame,
+    monthly_metrics: pd.DataFrame | None = None,
 ):
-    """
-    Menampilkan KPI cards berdasarkan data yang sudah difilter.
-    """
-
-    st.subheader("Business Performance Overview")
-
-    # Jika tidak ada data setelah filter
+    """Menampilkan delapan KPI dan tren bulanan sesuai filter aktif."""
+    st.subheader("Ringkasan Kinerja Bisnis")
     if filtered_df.empty:
-        st.warning(
-            "Tidak ada data untuk kombinasi filter yang dipilih. "
-            "KPI tidak dapat ditampilkan."
-        )
+        st.warning("Tidak ada data untuk kombinasi filter yang dipilih.")
         return
 
-    # Hitung KPI dan YoY
     kpis = calculate_kpis(filtered_df)
+    yoy_result = calculate_yoy(filtered_df, comparison_df)
+    if monthly_metrics is None:
+        monthly_metrics = aggregate_by_period(filtered_df, "year_month")
 
-    yoy_result = calculate_yoy(
-        current_df=filtered_df,
-        comparison_df=comparison_df,
-    )
-
-    # Ambil perubahan YoY untuk metrik yang didukung
-    sales_delta = _get_yoy_delta(
-        yoy_result, "nett_sales"
-    )
-
-    transaction_delta = _get_yoy_delta(
-        yoy_result, "transaction_id"
-    )
-
-    profit_delta = _get_yoy_delta(
-        yoy_result, "estimated_gross_profit"
-    )
-
-    # Informasi bantuan untuk metrik
-    sales_help = "Total penjualan bersih berdasarkan filter aktif."
-    transaction_help = "Jumlah transaksi unik berdasarkan filter aktif."
-    atv_help = (
-        "Average Transaction Value: nett sales dibagi jumlah "
-        "transaksi unik."
-    )
-    profit_help = (
-        "Estimasi laba kotor berdasarkan gross profit percentage "
-        "yang tersedia pada dataset."
-    )
-    margin_help = (
-        "Estimated gross profit dibagi nett sales. "
-        "Bukan margin laba aktual perusahaan."
-    )
-    transaction_rating_help = (
-        "Rata-rata rating transaksi pada data yang terfilter."
-    )
-    branch_rating_help = (
-        "Rata-rata rating unik per cabang yang muncul dalam "
-        "transaksi terfilter."
+    st.markdown(
+        """
+        <style>
+        .st-key-performance-overview [data-testid="stMetricValue"] {
+            font-size: clamp(1.3rem, 1.8vw, 1.85rem);
+            letter-spacing: -0.03em;
+        }
+        .st-key-performance-overview [data-testid="stMetricLabel"] {
+            min-height: 2.6rem;
+        }
+        .st-key-kpi-sales, .st-key-kpi-transactions,
+        .st-key-kpi-atv, .st-key-kpi-profit {
+            border-radius: 16px;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+        }
+        .st-key-kpi-sales {border-top: 4px solid #2563EB; background: rgba(37,99,235,0.035);}
+        .st-key-kpi-transactions {border-top: 4px solid #8B5CF6; background: rgba(139,92,246,0.035);}
+        .st-key-kpi-atv {border-top: 4px solid #F59E0B; background: rgba(245,158,11,0.035);}
+        .st-key-kpi-profit {border-top: 4px solid #10B981; background: rgba(16,185,129,0.035);}
+        </style>
+        """,
+        unsafe_allow_html=True,
     )
 
-    # Baris pertama: 4 KPI utama
-    row_one = st.columns(4)
+    primary_metrics = [
+        {
+            "key": "sales",
+            "label": "Penjualan Bersih",
+            "value": format_compact_currency(kpis["nett_sales"]),
+            "delta": _get_yoy_delta(yoy_result, "nett_sales"),
+            "trend": "nett_sales",
+            "help": "Total penjualan bersih berdasarkan filter aktif.",
+        },
+        {
+            "key": "transactions",
+            "label": "Jumlah Transaksi",
+            "value": format_number(kpis["total_transactions"]),
+            "delta": _get_yoy_delta(yoy_result, "transaction_id"),
+            "trend": "total_transactions",
+            "help": "Jumlah transaksi unik berdasarkan filter aktif.",
+        },
+        {
+            "key": "atv",
+            "label": "Rata-rata Nilai Transaksi",
+            "value": format_currency(kpis["average_transaction_value"]),
+            "delta": None,
+            "trend": "average_transaction_value",
+            "help": "Penjualan bersih dibagi jumlah transaksi unik.",
+        },
+        {
+            "key": "profit",
+            "label": "Estimasi Laba Kotor",
+            "value": format_compact_currency(kpis["estimated_gross_profit"]),
+            "delta": _get_yoy_delta(yoy_result, "estimated_gross_profit"),
+            "trend": "estimated_gross_profit",
+            "help": "Estimasi laba kotor berdasarkan margin pada dataset.",
+        },
+    ]
 
-    with row_one[0]:
-        st.metric(
-            label="Nett Sales",
-            value=format_compact_currency(kpis["nett_sales"]),
-            delta=sales_delta,
-            delta_color="normal",
-            help=sales_help,
+    secondary_metrics = [
+        (
+            "Margin Estimasi Laba Kotor",
+            format_percentage(kpis["estimated_gross_profit_margin"]),
+            "Estimasi laba kotor dibagi penjualan bersih.",
+        ),
+        (
+            "Rata-rata Rating Transaksi",
+            format_rating(kpis["average_transaction_rating"]),
+            "Rata-rata rating transaksi pada data terfilter.",
+        ),
+        (
+            "Rata-rata Rating Cabang",
+            format_rating(kpis["average_branch_rating"]),
+            "Rata-rata rating unik per cabang pada data terfilter.",
+        ),
+        (
+            "Cabang Unik Tercatat",
+            format_number(kpis["branch_coverage"]),
+            "Jumlah branch_id unik berdasarkan filter aktif.",
+        ),
+    ]
+
+    with st.container(key="performance-overview"):
+        for column, metric in zip(st.columns(4, gap="small"), primary_metrics):
+            with column, st.container(
+                border=True, key=f"kpi-{metric['key']}", height="stretch"
+            ):
+                trend_values = (
+                    monthly_metrics[metric["trend"]]
+                    .replace([float("inf"), -float("inf")], float("nan"))
+                    .tolist()
+                )
+                st.metric(
+                    label=metric["label"],
+                    value=metric["value"],
+                    delta=metric["delta"],
+                    help=metric["help"],
+                    chart_data=trend_values,
+                    chart_type="area",
+                    height="stretch",
+                )
+
+        for column, (label, value, help_text) in zip(
+            st.columns(4, gap="small"), secondary_metrics
+        ):
+            with column:
+                st.metric(label, value, help=help_text, border=True, height="stretch")
+
+    if not monthly_metrics.empty:
+        st.caption(
+            "Grafik mini menunjukkan tren bulanan dari "
+            f"{monthly_metrics['year_month'].iloc[0]} hingga "
+            f"{monthly_metrics['year_month'].iloc[-1]}."
         )
 
-    with row_one[1]:
-        st.metric(
-            label="Total Transactions",
-            value=format_number(kpis["total_transactions"]),
-            delta=transaction_delta,
-            delta_color="normal",
-            help=transaction_help,
-        )
-
-    with row_one[2]:
-        st.metric(
-            label="Average Transaction Value",
-            value=format_currency(
-                kpis["average_transaction_value"]
-            ),
-            help=atv_help,
-        )
-
-    with row_one[3]:
-        st.metric(
-            label="Estimated Gross Profit",
-            value=format_compact_currency(
-                kpis["estimated_gross_profit"]
-            ),
-            delta=profit_delta,
-            delta_color="normal",
-            help=profit_help,
-        )
-
-    # Baris kedua: 3 KPI pendukung
-    row_two = st.columns(3)
-
-    with row_two[0]:
-        st.metric(
-            label="Estimated Gross Profit Margin",
-            value=format_percentage(
-                kpis["estimated_gross_profit_margin"]
-            ),
-            help=margin_help,
-        )
-
-    with row_two[1]:
-        st.metric(
-            label="Average Transaction Rating",
-            value=format_rating(
-                kpis["average_transaction_rating"]
-            ),
-            help=transaction_rating_help,
-        )
-
-    with row_two[2]:
-        st.metric(
-            label="Average Branch Rating",
-            value=format_rating(
-                kpis["average_branch_rating"]
-            ),
-            help=branch_rating_help,
-        )
-
-    # Informasi status periode perbandingan
     if yoy_result.get("available", False):
         st.caption(
-            f"Perubahan YoY membandingkan tahun "
-            f"{yoy_result['current_year']} dengan "
-            f"{yoy_result['previous_year']}."
+            f"YoY membandingkan {yoy_result['current_year']} dengan "
+            f"{yoy_result['previous_year']} menggunakan filter wilayah dan kategori yang aktif."
         )
     else:
-        st.caption(
-            f"Perbandingan YoY tidak tersedia: "
-            f"{yoy_result.get('reason', 'Data pembanding tidak tersedia.')}"
-        )
+        st.caption(f"Perbandingan YoY belum tersedia. {yoy_result.get('reason', '')}")
 
-    # Operational Coverage
-    st.divider()
 
-    st.subheader("Operational Coverage")
 
-    st.metric(
-        label="Cabang Unik Tercatat",
-        value=format_number(kpis["branch_coverage"]),
-        help=(
-            "Jumlah branch_id unik yang muncul dalam "
-            "transaksi berdasarkan filter aktif."
-        ),
-    )
