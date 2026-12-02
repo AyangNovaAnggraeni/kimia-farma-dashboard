@@ -1,26 +1,138 @@
-import streamlit as st
-import plotly.express as px
-import streamlit as st
-import plotly.express as px
 import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
 
-from utils.data_loader import load_sales_data
-from utils.aggregations import (
-    aggregate_by_period,
-    aggregate_by_dimension,
-)
-from utils.formatters import (
-    format_currency,
-    format_compact_currency,
-    format_number,
-)
 from components.filters import render_filters
 from components.kpi_cards import render_kpi_cards
+from utils.aggregations import aggregate_by_dimension, aggregate_by_period
+from utils.data_loader import load_sales_data
+from utils.formatters import format_compact_currency, format_number
+
+BILLION = 1_000_000_000
+MONTH_NAMES = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+]
+MONTH_FULL_NAMES = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
+MONTH_COLORS = [
+    "#2563EB",
+    "#14B8A6",
+    "#F59E0B",
+    "#8B5CF6",
+    "#EF4444",
+    "#06B6D4",
+    "#F97316",
+    "#10B981",
+    "#EC4899",
+    "#6366F1",
+    "#84CC16",
+    "#A855F7",
+]
 
 
-# =========================================================
-# 1. PAGE CONFIGURATION
-# =========================================================
+def show_chart(figure, key, height=350):
+    """Menyamakan tampilan grafik dan pemisah angka Indonesia."""
+    figure.update_layout(
+        template="plotly_white",
+        height=height,
+        margin=dict(l=16, r=32, t=36, b=28),
+        font=dict(size=12, color="#475569"),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="#FFFFFF",
+        separators=",.",
+        hoverlabel=dict(bgcolor="#FFFFFF", font_color="#0F172A"),
+    )
+    st.plotly_chart(
+        figure,
+        width="stretch",
+        theme=None,
+        key=key,
+        config={"displaylogo": False},
+    )
+
+
+def annual_chart(annual_data, metric, title, color):
+    """Membuat tren tahunan dengan nominal hover dalam rupiah."""
+    chart_data = annual_data.copy()
+    chart_data["year_label"] = chart_data["year"].astype(int).astype(str)
+    chart_data["value_miliar"] = chart_data[metric] / BILLION
+    figure = px.line(
+        chart_data,
+        x="year_label",
+        y="value_miliar",
+        custom_data=[metric],
+        markers=True,
+    )
+    text_positions = ["top center"] * len(chart_data)
+    text_positions[0] = "top right"
+    text_positions[-1] = "top left"
+    figure.update_traces(
+        text=[format_compact_currency(value) for value in chart_data[metric]],
+        textposition=text_positions,
+        mode="lines+markers+text",
+        line=dict(width=3, color=color),
+        marker=dict(size=9, color=color, line=dict(width=2, color="#FFFFFF")),
+        cliponaxis=False,
+        hovertemplate=(
+            "<b>Tahun %{x}</b><br>" + title + ": Rp%{customdata[0]:,.0f}<extra></extra>"
+        ),
+    )
+    figure.update_xaxes(
+        title="Tahun",
+        type="category",
+        showgrid=False,
+        categoryorder="array",
+        categoryarray=chart_data["year_label"].tolist(),
+    )
+    figure.update_yaxes(
+        title=f"{title} (Rp)",
+        tickformat=".6~f",
+        ticksuffix=" M",
+        gridcolor="#E8EDF5",
+        zeroline=False,
+    )
+    figure.update_layout(hovermode="x unified")
+
+    changes = chart_data[metric].pct_change(fill_method=None) * 100
+    for index in range(1, len(chart_data)):
+        change = changes.iloc[index]
+        if pd.notna(change) and abs(change) != float("inf"):
+            figure.add_annotation(
+                x=index,
+                y=chart_data["value_miliar"].iloc[index - 1 : index + 1].mean(),
+                text=f"{change:+.2f}%".replace(".", ","),
+                showarrow=False,
+                yshift=18,
+                font=dict(size=11, color="#16A34A" if change >= 0 else "#DC2626"),
+                bgcolor="rgba(255,255,255,0.9)",
+                borderpad=4,
+            )
+    return figure
+
 
 st.set_page_config(
     page_title="Executive Summary | Kimia Farma BI",
@@ -28,874 +140,311 @@ st.set_page_config(
     layout="wide",
 )
 
-
-# =========================================================
-# 2. LOAD DATA
-# =========================================================
-
-df = load_sales_data()
-
-
-# =========================================================
-# 3. PAGE HEADER
-# =========================================================
-
-st.title("Kimia Farma Business Intelligence")
-
 st.markdown(
     """
-    **Executive Summary**
-
-    Ringkasan kinerja bisnis Kimia Farma berdasarkan data transaksi
-    periode 2020–2023. Gunakan filter pada sidebar untuk mengeksplorasi
-    kinerja berdasarkan periode, wilayah, kategori cabang, dan produk.
-    """
+    <style>
+    .block-container {max-width: 1480px; padding-top: 2rem; padding-bottom: 2rem;}
+    .st-key-annual-sales, .st-key-annual-profit,
+    .st-key-monthly-sales, .st-key-sales-heatmap,
+    .st-key-province-sales, .st-key-branch-category {
+        border-radius: 18px;
+        box-shadow: 0 4px 18px rgba(15,23,42,0.04);
+    }
+    .st-key-insight-province {border-top: 3px solid #F59E0B; border-radius: 16px;}
+    .st-key-insight-month {border-top: 3px solid #8B5CF6; border-radius: 16px;}
+    .st-key-insight-growth {border-top: 3px solid #10B981; border-radius: 16px;}
+    .st-key-key-insights [data-testid="stMetricValue"] {
+        font-size: clamp(1.35rem, 2vw, 1.9rem);
+    }
+    @media (max-width: 768px) {
+        .block-container {padding-top: 1.2rem;}
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
-st.divider()
+st.title("Kimia Farma Business Intelligence")
+st.markdown("**Executive Summary**")
+st.caption("Ringkasan penjualan, estimasi laba, dan performa wilayah berdasarkan filter aktif.")
 
-
-# =========================================================
-# 4. SIDEBAR FILTERS
-# =========================================================
-
+df = load_sales_data()
 filtered_df, comparison_df, filter_state = render_filters(df)
 
-
-# =========================================================
-# 5. BUSINESS PERFORMANCE OVERVIEW
-# =========================================================
-
-render_kpi_cards(
-    filtered_df=filtered_df,
-    comparison_df=comparison_df,
+selected_years = filter_state["selected_years"] or sorted(df["year"].dropna().unique())
+province_scope = ", ".join(filter_state["selected_provinces"]) or "Semua provinsi"
+city_scope = ", ".join(filter_state["selected_cities"]) or "Semua kota"
+st.caption(
+    "Tahun "
+    + ", ".join(str(int(year)) for year in selected_years)
+    + " · "
+    + province_scope
+    + " · "
+    + city_scope
 )
 
+if filtered_df.empty:
+    st.warning("Tidak ada data untuk kombinasi filter ini. Silakan ubah pilihan pada sidebar.")
+    st.stop()
 
+annual_sales = aggregate_by_period(filtered_df, "year")
+monthly_totals = aggregate_by_period(filtered_df, "year_month")
+province_sales = aggregate_by_dimension(filtered_df, "provinsi")
+category_sales = aggregate_by_dimension(filtered_df, "branch_category")
 
-# =========================================================
-# 6. ANNUAL BUSINESS PERFORMANCE
-# =========================================================
+render_kpi_cards(filtered_df, comparison_df, monthly_metrics=monthly_totals)
 
 st.divider()
-
 st.subheader("Annual Business Performance")
-
 st.caption(
-    "Perbandingan perkembangan nett sales dan estimated gross profit "
-    "berdasarkan tahun yang dipilih pada filter."
+    "Label persen membandingkan titik tahun yang berurutan pada grafik. M berarti miliar rupiah."
+)
+sales_column, profit_column = st.columns(2, gap="medium")
+with sales_column, st.container(border=True, key="annual-sales"):
+    st.markdown("**Annual Nett Sales**")
+    show_chart(
+        annual_chart(annual_sales, "nett_sales", "Nett Sales", "#2563EB"),
+        "annual-sales-chart",
+    )
+with profit_column, st.container(border=True, key="annual-profit"):
+    st.markdown("**Annual Estimated Gross Profit**")
+    show_chart(
+        annual_chart(
+            annual_sales, "estimated_gross_profit", "Estimated Gross Profit", "#10B981"
+        ),
+        "annual-profit-chart",
+    )
+
+monthly_totals["period_date"] = pd.to_datetime(
+    monthly_totals["year_month"].astype(str), errors="coerce"
+)
+monthly_totals["month"] = monthly_totals["period_date"].dt.month
+average_monthly_sales = (
+    monthly_totals.groupby("month", as_index=False)
+    .agg(average_nett_sales=("nett_sales", "mean"))
+    .sort_values("month")
 )
 
-if filtered_df.empty:
-
-    st.warning(
-        "Tidak ada data untuk ditampilkan. "
-        "Silakan ubah pilihan filter."
-    )
-
-else:
-
-    annual_sales = aggregate_by_period(
-        filtered_df,
-        period_column="year",
-    )
-
-    if annual_sales.empty:
-
-        st.info("Data performa tahunan tidak tersedia.")
-
+with st.container(border=True, key="monthly-sales"):
+    st.subheader("Average Monthly Nett Sales")
+    st.caption("Rata-rata total penjualan setiap bulan dari tahun-tahun yang dipilih.")
+    if average_monthly_sales.empty:
+        st.info("Data penjualan bulanan belum tersedia.")
     else:
-
-        # Mengubah tahun menjadi kategori agar sumbu X
-        # menampilkan tahun secara berurutan.
-        annual_sales["year"] = (
-            annual_sales["year"].astype(str)
+        average_monthly_sales["month_name"] = average_monthly_sales["month"].map(
+            dict(enumerate(MONTH_NAMES, start=1))
         )
-
-        # Membagi area grafik menjadi dua kolom.
-        col_sales, col_profit = st.columns(2)
-
-        # -------------------------------------------------
-        # 6.1 ANNUAL NETT SALES
-        # -------------------------------------------------
-
-        with col_sales:
-
-            st.markdown("**Annual Nett Sales**")
-
-            st.caption(
-                "Total penjualan bersih setiap tahun."
-            )
-
-            # Label nilai penjualan tahunan.
-            sales_labels = [
-                format_compact_currency(value)
-                for value in annual_sales["nett_sales"]
-            ]
-
-            # Menghitung persentase perubahan Year-over-Year (YoY).
-            sales_yoy = (
-                annual_sales["nett_sales"]
-                .pct_change()
-                * 100
-            )
-
-            # Label perubahan YoY.
-            sales_yoy_labels = [
-                ""
-                if i == 0 or pd.isna(value)
-                else f"{value:+.2f}%"
-                for i, value in enumerate(sales_yoy)
-            ]
-
-            fig_sales = px.line(
-                annual_sales,
-                x="year",
-                y="nett_sales",
-                markers=True,
-                labels={
-                    "year": "Tahun",
-                    "nett_sales": "Nett Sales",
-                },
-            )
-
-            fig_sales.update_traces(
-                text=sales_labels,
-                textposition="top center",
-                mode="lines+markers+text",
-                hovertemplate=(
-                    "<b>Tahun %{x}</b><br>"
-                    "Nett Sales: Rp%{y:,.0f}"
-                    "<extra></extra>"
-                ),
-                line=dict(width=3),
-                marker=dict(size=9),
-            )
-
-            fig_sales.update_layout(
-                height=350,
-                margin=dict(l=10, r=10, t=30, b=20),
-                xaxis_title="Tahun",
-                yaxis_title="Nett Sales (Rp)",
-                yaxis=dict(
-                    tickformat="~s",
-                    showgrid=True,
-                ),
-                hovermode="x unified",
-            )
-
-            # Menampilkan perubahan YoY di antara titik grafik.
-            for i in range(1, len(annual_sales)):
-
-                value = sales_yoy.iloc[i]
-
-                if pd.notna(value):
-
-                    fig_sales.add_annotation(
-                        x=annual_sales["year"].iloc[i],
-                        y=(
-                            annual_sales["nett_sales"].iloc[i]
-                            + annual_sales["nett_sales"].iloc[i - 1]
-                        ) / 2,
-                        text=sales_yoy_labels[i],
-                        showarrow=False,
-                        yshift=18,
-                        font=dict(
-                            size=11,
-                            color="#16A34A" if value >= 0 else "#DC2626",
-                        ),
-                        bgcolor="rgba(255,255,255,0.85)",
-                        borderpad=3,
-                    )
-
-            st.plotly_chart(
-                fig_sales,
-                use_container_width=True,
-            )
-
-        # -------------------------------------------------
-        # 6.2 ANNUAL ESTIMATED GROSS PROFIT
-        # -------------------------------------------------
-
-        with col_profit:
-
-            st.markdown("**Annual Estimated Gross Profit**")
-
-            st.caption(
-                "Estimasi laba kotor berdasarkan margin "
-                "yang digunakan dalam dataset."
-            )
-
-            # Label estimated gross profit tahunan.
-            profit_labels = [
-                format_compact_currency(value)
-                for value in annual_sales[
-                    "estimated_gross_profit"
-                ]
-            ]
-
-            # Menghitung persentase perubahan Year-over-Year (YoY).
-            profit_yoy = (
-                annual_sales["estimated_gross_profit"]
-                .pct_change()
-                * 100
-            )
-
-            # Label perubahan YoY.
-            profit_yoy_labels = [
-                ""
-                if i == 0 or pd.isna(value)
-                else f"{value:+.2f}%"
-                for i, value in enumerate(profit_yoy)
-            ]
-
-            fig_profit = px.line(
-                annual_sales,
-                x="year",
-                y="estimated_gross_profit",
-                markers=True,
-                labels={
-                    "year": "Tahun",
-                    "estimated_gross_profit": (
-                        "Estimated Gross Profit"
-                    ),
-                },
-            )
-
-            fig_profit.update_traces(
-                text=profit_labels,
-                textposition="top center",
-                mode="lines+markers+text",
-                hovertemplate=(
-                    "<b>Tahun %{x}</b><br>"
-                    "Estimated Gross Profit: Rp%{y:,.0f}"
-                    "<extra></extra>"
-                ),
-                line=dict(width=3),
-                marker=dict(size=9),
-            )
-
-            fig_profit.update_layout(
-                height=350,
-                margin=dict(l=10, r=10, t=30, b=20),
-                xaxis_title="Tahun",
-                yaxis_title="Estimated Gross Profit (Rp)",
-                yaxis=dict(
-                    tickformat="~s",
-                    showgrid=True,
-                ),
-                hovermode="x unified",
-            )
-
-            # Menampilkan perubahan YoY di antara titik grafik.
-            for i in range(1, len(annual_sales)):
-
-                value = profit_yoy.iloc[i]
-
-                if pd.notna(value):
-
-                    fig_profit.add_annotation(
-                        x=annual_sales["year"].iloc[i],
-                        y=(
-                            annual_sales["estimated_gross_profit"].iloc[i]
-                            + annual_sales["estimated_gross_profit"].iloc[i - 1]
-                        ) / 2,
-                        text=profit_yoy_labels[i],
-                        showarrow=False,
-                        yshift=18,
-                        font=dict(
-                            size=11,
-                            color="#16A34A" if value >= 0 else "#DC2626",
-                        ),
-                        bgcolor="rgba(255,255,255,0.85)",
-                        borderpad=3,
-                    )
-
-            st.plotly_chart(
-                fig_profit,
-                use_container_width=True,
-            )
-
-
-# =========================================================
-# 7. AVERAGE MONTHLY NETT SALES
-# =========================================================
-
-st.divider()
-
-st.subheader("Average Monthly Nett Sales")
-
-st.caption(
-    "Rata-rata total penjualan bersih setiap bulan "
-    "berdasarkan tahun yang dipilih pada filter."
-)
-
-if filtered_df.empty:
-
-    st.info(
-        "Tidak ada data untuk menampilkan rata-rata "
-        "penjualan bulanan."
-    )
-
-else:
-
-    # Menghitung total nett sales untuk setiap bulan-tahun.
-    monthly_totals = (
-        filtered_df
-        .groupby("year_month", as_index=False)
-        .agg(
-            nett_sales=("nett_sales", "sum")
+        average_monthly_sales["value_miliar"] = (
+            average_monthly_sales["average_nett_sales"] / BILLION
         )
-    )
-
-    if monthly_totals.empty:
-
-        st.info("Data penjualan bulanan tidak tersedia.")
-
-    else:
-
-        # Mengambil nomor bulan dari kolom year_month.
-        monthly_totals["month"] = (
-            pd.to_datetime(
-                monthly_totals["year_month"].astype(str)
-            ).dt.month
-        )
-
-        # Menghitung rata-rata total penjualan
-        # untuk setiap bulan dari tahun yang dipilih.
-        average_monthly_sales = (
-            monthly_totals
-            .groupby("month", as_index=False)
-            .agg(
-                average_nett_sales=("nett_sales", "mean")
-            )
-            .sort_values("month")
-        )
-
-        # Nama bulan untuk sumbu X.
-        month_names = {
-            1: "Jan",
-            2: "Feb",
-            3: "Mar",
-            4: "Apr",
-            5: "May",
-            6: "Jun",
-            7: "Jul",
-            8: "Aug",
-            9: "Sep",
-            10: "Oct",
-            11: "Nov",
-            12: "Dec",
-        }
-
-        average_monthly_sales["month_name"] = (
-            average_monthly_sales["month"].map(month_names)
-        )
-
-        # Label nilai di atas setiap batang.
-        monthly_labels = [
-            format_compact_currency(value)
-            for value in average_monthly_sales[
-                "average_nett_sales"
-            ]
-        ]
-
-        # Membuat grafik batang.
-        fig_monthly = px.bar(
+        figure = px.bar(
             average_monthly_sales,
             x="month_name",
-            y="average_nett_sales",
-            text=monthly_labels,
-            labels={
-                "month_name": "Month",
-                "average_nett_sales": "Average Nett Sales",
-            },
+            y="value_miliar",
+            custom_data=["average_nett_sales"],
+            text=[
+                format_compact_currency(value)
+                for value in average_monthly_sales["average_nett_sales"]
+            ],
         )
-
-        fig_monthly.update_traces(
+        figure.update_traces(
+            marker_color=[
+                MONTH_COLORS[int(month) - 1] for month in average_monthly_sales["month"]
+            ],
             textposition="outside",
-            hovertemplate=(
-                "<b>%{x}</b><br>"
-                "Average Nett Sales: Rp%{y:,.0f}"
-                "<extra></extra>"
-            ),
+            cliponaxis=False,
+            hovertemplate="<b>%{x}</b><br>Average Nett Sales: Rp%{customdata[0]:,.0f}<extra></extra>",
         )
-
-        fig_monthly.update_layout(
-            height=400,
-            margin=dict(l=20, r=20, t=30, b=20),
-            xaxis_title="Month",
-            yaxis_title="Average Nett Sales (Rp)",
-            yaxis=dict(
-                tickformat="~s",
-                showgrid=True,
-            ),
-            showlegend=False,
+        figure.update_xaxes(
+            title="Bulan", showgrid=False, categoryorder="array", categoryarray=MONTH_NAMES
         )
-
-        st.plotly_chart(
-            fig_monthly,
-            use_container_width=True,
+        figure.update_yaxes(
+            title="Average Nett Sales (Rp)",
+            tickformat=".6~f",
+            ticksuffix=" M",
+            gridcolor="#E8EDF5",
         )
+        figure.update_layout(showlegend=False, bargap=0.25)
+        show_chart(figure, "monthly-sales-chart", height=360)
 
-
-
-# =========================================================
-# 8. TOP 5 PROVINCES BY NETT SALES
-# =========================================================
+with st.container(border=True, key="sales-heatmap"):
+    st.subheader("Monthly Sales Heatmap")
+    st.caption(
+        "Total penjualan per tahun dan bulan dalam miliar rupiah. Kotak kosong menunjukkan bulan tanpa data."
+    )
+    heatmap_values = (
+        filtered_df.groupby(["year", "month"])["nett_sales"]
+        .sum()
+        .unstack("month")
+        .reindex(columns=range(1, 13))
+        .sort_index()
+    )
+    heatmap_text = [
+        [format_number(value / BILLION, decimals=2) if pd.notna(value) else "" for value in row]
+        for row in heatmap_values.to_numpy()
+    ]
+    figure = go.Figure(
+        go.Heatmap(
+            x=MONTH_NAMES,
+            y=[str(int(year)) for year in heatmap_values.index],
+            z=heatmap_values.to_numpy() / BILLION,
+            customdata=heatmap_values.to_numpy(),
+            text=heatmap_text,
+            texttemplate="%{text}",
+            textfont=dict(size=12),
+            colorscale="Blues",
+            xgap=4,
+            ygap=4,
+            hoverongaps=False,
+            colorbar=dict(title="Rp miliar", tickformat=".6~f", ticksuffix=" M", thickness=12),
+            hovertemplate="<b>%{x} %{y}</b><br>Nett Sales: Rp%{customdata:,.0f}<extra></extra>",
+        )
+    )
+    figure.update_xaxes(
+        title=None,
+        showgrid=False,
+        type="category",
+        categoryorder="array",
+        categoryarray=MONTH_NAMES,
+    )
+    figure.update_yaxes(title=None, showgrid=False, type="category", autorange="reversed")
+    show_chart(figure, "sales-heatmap-chart", height=max(260, 90 + len(heatmap_values) * 48))
 
 st.divider()
-
-st.subheader("Top 5 Provinces by Nett Sales")
-
-st.caption(
-    "Lima provinsi dengan kontribusi nett sales terbesar "
-    "berdasarkan kombinasi filter yang dipilih."
-)
-
-if filtered_df.empty:
-
-    st.info(
-        "Tidak ada data untuk menampilkan performa penjualan "
-        "berdasarkan provinsi."
+province_column, category_column = st.columns([3, 2], gap="medium")
+with province_column, st.container(border=True, key="province-sales"):
+    st.subheader("Top 5 Provinces by Nett Sales")
+    top_provinces = province_sales.head(5).sort_values("nett_sales", ascending=True).copy()
+    province_palette = px.colors.qualitative.Dark24 + px.colors.qualitative.Light24
+    province_colors = {
+        province: province_palette[index % len(province_palette)]
+        for index, province in enumerate(sorted(df["provinsi"].dropna().unique()))
+    }
+    top_provinces["value_miliar"] = top_provinces["nett_sales"] / BILLION
+    figure = px.bar(
+        top_provinces,
+        x="value_miliar",
+        y="provinsi",
+        orientation="h",
+        custom_data=["nett_sales"],
+        text=[format_compact_currency(value) for value in top_provinces["nett_sales"]],
     )
-
-else:
-
-    # Agregasi penjualan berdasarkan provinsi.
-    province_sales = aggregate_by_dimension(
-        filtered_df,
-        dimension="provinsi",
+    figure.update_traces(
+        marker_color=top_provinces["provinsi"].map(province_colors),
+        textposition="outside",
+        cliponaxis=False,
+        hovertemplate="<b>%{y}</b><br>Nett Sales: Rp%{customdata[0]:,.0f}<extra></extra>",
     )
+    figure.update_xaxes(
+        title="Nett Sales (Rp)",
+        tickformat=".6~f",
+        ticksuffix=" M",
+        gridcolor="#E8EDF5",
+        rangemode="tozero",
+        autorangeoptions=dict(include=top_provinces["value_miliar"].max() * 1.28),
+    )
+    figure.update_yaxes(title=None, showgrid=False, categoryorder="total ascending")
+    figure.update_layout(showlegend=False, bargap=0.3)
+    show_chart(figure, "province-sales-chart", height=360)
 
-    if province_sales.empty:
-
-        st.info("Data penjualan berdasarkan provinsi tidak tersedia.")
-
-    else:
-
-        # Mengambil lima provinsi dengan nett sales tertinggi.
-        top_provinces = (
-            province_sales
-            .head(5)
-            .sort_values("nett_sales", ascending=True)
-        )
-
-        # Label nilai penjualan.
-        province_labels = [
-            format_compact_currency(value)
-            for value in top_provinces["nett_sales"]
-        ]
-
-        # Membuat horizontal bar chart.
-        fig_province = px.bar(
-            top_provinces,
-            x="nett_sales",
-            y="provinsi",
-            orientation="h",
-            text=province_labels,
-            labels={
-                "nett_sales": "Nett Sales",
-                "provinsi": "Provinsi",
-            },
-        )
-
-        fig_province.update_traces(
-            textposition="outside",
-            hovertemplate=(
-                "<b>%{y}</b><br>"
-                "Nett Sales: Rp%{x:,.0f}"
-                "<extra></extra>"
-            ),
-        )
-
-        fig_province.update_layout(
-            height=350,
-            margin=dict(l=20, r=100, t=30, b=20),
-            xaxis_title="Nett Sales (Rp)",
-            yaxis_title="",
-            xaxis=dict(
-                tickformat="~s",
-                range=[0, 120_000_000_000],
-                showgrid=True,
-            ),
-            yaxis=dict(
-                categoryorder="total ascending",
-            ),
-            showlegend=False,
-        )
-
-        st.plotly_chart(
-            fig_province,
-            use_container_width=True,
-        )
-
-
-
-# =========================================================
-# 8. SALES CONTRIBUTION BY BRANCH CATEGORY
-# =========================================================
+with category_column, st.container(border=True, key="branch-category"):
+    st.subheader("Sales Contribution by Branch Category")
+    figure = px.pie(
+        category_sales,
+        names="branch_category",
+        values="nett_sales",
+        hole=0.58,
+        color_discrete_sequence=px.colors.qualitative.Set2,
+    )
+    figure.update_traces(
+        textposition="inside",
+        texttemplate="%{percent:.1%}",
+        marker=dict(line=dict(color="#FFFFFF", width=3)),
+        hovertemplate="<b>%{label}</b><br>Nett Sales: Rp%{value:,.0f}<br>Contribution: %{percent:.2%}<extra></extra>",
+    )
+    figure.update_layout(
+        legend=dict(orientation="h", y=-0.12, x=0.5, xanchor="center"), legend_title_text=None
+    )
+    show_chart(figure, "branch-category-chart", height=360)
 
 st.divider()
-
-st.subheader("Sales Contribution by Branch Category")
-
-st.caption(
-    "Distribusi kontribusi nett sales berdasarkan "
-    "kategori layanan cabang."
-)
-
-if filtered_df.empty:
-
-    st.info(
-        "Tidak ada data untuk menampilkan kontribusi "
-        "penjualan berdasarkan kategori cabang."
-    )
-
-else:
-
-    # Agregasi nett sales berdasarkan kategori cabang.
-    category_sales = aggregate_by_dimension(
-        filtered_df,
-        dimension="branch_category",
-    )
-
-    if category_sales.empty:
-
-        st.info(
-            "Data kontribusi berdasarkan kategori cabang "
-            "tidak tersedia."
-        )
-
-    else:
-
-        # Menghitung persentase kontribusi penjualan.
-        total_sales = category_sales["nett_sales"].sum()
-
-        category_sales["sales_contribution"] = (
-            category_sales["nett_sales"] / total_sales * 100
-            if total_sales != 0
-            else 0
-        )
-
-        # Membuat donut chart.
-        fig_category = px.pie(
-            category_sales,
-            names="branch_category",
-            values="nett_sales",
-            hole=0.55,
-            labels={
-                "branch_category": "Branch Category",
-                "nett_sales": "Nett Sales",
-            },
-        )
-
-        fig_category.update_traces(
-            textposition="inside",
-            texttemplate="%{percent:.1%}",
-            hovertemplate=(
-                "<b>%{label}</b><br>"
-                "Nett Sales: Rp%{value:,.0f}<br>"
-                "Contribution: %{percent:.2%}"
-                "<extra></extra>"
-            ),
-        )
-
-        fig_category.update_layout(
-            height=400,
-            margin=dict(l=20, r=20, t=30, b=20),
-            legend_title_text="Branch Category",
-        )
-
-        st.plotly_chart(
-            fig_category,
-            use_container_width=True,
-        )
-
-
-# =========================================================
-# 9. KEY BUSINESS INSIGHTS
-# =========================================================
-
-st.divider()
-
 st.subheader("Key Business Insights")
-
-st.caption(
-    "Ringkasan temuan utama berdasarkan performa bisnis "
-    "dan kombinasi filter yang dipilih."
-)
-
-if filtered_df.empty:
-
-    st.info(
-        "Insight tidak tersedia karena tidak ada data "
-        "untuk kombinasi filter yang dipilih."
+with st.container(key="key-insights"):
+    insight_columns = st.columns(3, gap="medium")
+    total_sales = province_sales["nett_sales"].sum()
+    top_province = province_sales.iloc[0]
+    province_contribution = (
+        top_province["nett_sales"] / total_sales * 100 if total_sales != 0 else 0
     )
-
-else:
-
-    # -----------------------------------------------------
-    # 9.1 ANNUAL SALES PERFORMANCE
-    # -----------------------------------------------------
-
-    annual_insights = aggregate_by_period(
-        filtered_df,
-        period_column="year",
-    )
-
-    if not annual_insights.empty:
-
-        highest_year = annual_insights.loc[
-            annual_insights["nett_sales"].idxmax()
-        ]
-
-        lowest_year = annual_insights.loc[
-            annual_insights["nett_sales"].idxmin()
-        ]
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-
-            st.markdown("**Best Performing Year**")
-
-            st.metric(
-                label="Highest Nett Sales",
-                value=str(int(highest_year["year"])),
-                help="Tahun dengan total nett sales tertinggi."
-            )
-
-            st.caption(
-                f"Total nett sales: "
-                f"{format_compact_currency(highest_year['nett_sales'])}"
-            )
-
-        with col2:
-
-            st.markdown("**Lowest Performing Year**")
-
-            st.metric(
-                label="Lowest Nett Sales",
-                value=str(int(lowest_year["year"])),
-                help="Tahun dengan total nett sales terendah."
-            )
-
-            st.caption(
-                f"Total nett sales: "
-                f"{format_compact_currency(lowest_year['nett_sales'])}"
-            )
-
-        # Perubahan nett sales dari tahun pertama ke terakhir.
-        if len(annual_insights) >= 2:
-
-            first_year = annual_insights.iloc[0]
-            last_year = annual_insights.iloc[-1]
-
-            if first_year["nett_sales"] != 0:
-
-                sales_change = (
-                    (
-                        last_year["nett_sales"]
-                        - first_year["nett_sales"]
-                    )
-                    / first_year["nett_sales"]
-                    * 100
-                )
-
-                st.markdown("**Overall Sales Growth**")
-
-                st.metric(
-                    label=(
-                        f"{int(first_year['year'])} to "
-                        f"{int(last_year['year'])}"
-                    ),
-                    value=f"{sales_change:+.2f}%",
-                    help=(
-                        "Perubahan nett sales antara tahun "
-                        "pertama dan tahun terakhir yang dipilih."
-                    ),
-                )
-
-                if sales_change > 0:
-
-                    st.write(
-                        "Nett sales menunjukkan peningkatan "
-                        "dibandingkan tahun awal periode yang dipilih."
-                    )
-
-                elif sales_change < 0:
-
-                    st.write(
-                        "Nett sales mengalami penurunan "
-                        "dibandingkan tahun awal periode yang dipilih."
-                    )
-
-                else:
-
-                    st.write(
-                        "Nett sales relatif tidak berubah "
-                        "antara awal dan akhir periode."
-                    )
-
-    st.divider()
-
-    # -----------------------------------------------------
-    # 9.2 REGIONAL PERFORMANCE
-    # -----------------------------------------------------
-
-    province_insights = aggregate_by_dimension(
-        filtered_df,
-        dimension="provinsi",
-    )
-
-    if not province_insights.empty:
-
-        top_province = province_insights.iloc[0]
-
-        province_total_sales = province_insights[
-            "nett_sales"
-        ].sum()
-
-        province_contribution = (
-            top_province["nett_sales"]
-            / province_total_sales
-            * 100
-            if province_total_sales != 0
-            else 0
-        )
-
+    with insight_columns[0], st.container(border=True, key="insight-province"):
         st.markdown("**Top Performing Province**")
-
         st.metric(
-            label=top_province["provinsi"],
-            value=format_compact_currency(
-                top_province["nett_sales"]
-            ),
+            str(top_province["provinsi"]), format_compact_currency(top_province["nett_sales"])
         )
-
         st.caption(
-            f"Kontribusi terhadap total nett sales: "
-            f"{province_contribution:.2f}%"
+            f"Kontribusi terhadap total penjualan {format_number(province_contribution, 2)}%."
         )
 
-    st.divider()
-
-    # -----------------------------------------------------
-    # 9.3 BRANCH CATEGORY PERFORMANCE
-    # -----------------------------------------------------
-
-    category_insights = aggregate_by_dimension(
-        filtered_df,
-        dimension="branch_category",
-    )
-
-    if not category_insights.empty:
-
-        top_category = category_insights.iloc[0]
-
-        category_total_sales = category_insights[
-            "nett_sales"
-        ].sum()
-
-        category_contribution = (
-            top_category["nett_sales"]
-            / category_total_sales
-            * 100
-            if category_total_sales != 0
-            else 0
-        )
-
-        st.markdown("**Leading Branch Category**")
-
-        st.metric(
-            label=top_category["branch_category"],
-            value=format_compact_currency(
-                top_category["nett_sales"]
-            ),
-        )
-
-        st.caption(
-            f"Kontribusi terhadap total nett sales: "
-            f"{category_contribution:.2f}%"
-        )
-
-    st.divider()
-
-    # -----------------------------------------------------
-    # 9.4 MONTHLY SALES PERFORMANCE
-    # -----------------------------------------------------
-
-    monthly_insights = (
-        filtered_df
-        .groupby("year_month", as_index=False)
-        .agg(
-            nett_sales=("nett_sales", "sum")
-        )
-    )
-
-    if not monthly_insights.empty:
-
-        monthly_insights["month"] = (
-            pd.to_datetime(
-                monthly_insights["year_month"].astype(str)
-            ).dt.month
-        )
-
-        average_monthly_insights = (
-            monthly_insights
-            .groupby("month", as_index=False)
-            .agg(
-                average_nett_sales=("nett_sales", "mean")
-            )
-            .sort_values(
-                "average_nett_sales",
-                ascending=False,
-            )
-        )
-
-        best_month = average_monthly_insights.iloc[0]
-
-        month_names = {
-            1: "January",
-            2: "February",
-            3: "March",
-            4: "April",
-            5: "May",
-            6: "June",
-            7: "July",
-            8: "August",
-            9: "September",
-            10: "October",
-            11: "November",
-            12: "December",
-        }
-
-        best_month_name = month_names[
-            int(best_month["month"])
-        ]
-
+    with insight_columns[1], st.container(border=True, key="insight-month"):
         st.markdown("**Best Performing Month**")
+        if average_monthly_sales.empty:
+            st.info("Data penjualan bulanan belum tersedia.")
+        else:
+            best_month = average_monthly_sales.loc[
+                average_monthly_sales["average_nett_sales"].idxmax()
+            ]
+            st.metric(
+                MONTH_FULL_NAMES[int(best_month["month"]) - 1],
+                format_compact_currency(best_month["average_nett_sales"]),
+            )
+            st.caption("Bulan dengan rata-rata penjualan tertinggi pada tahun terpilih.")
 
-        st.metric(
-            label=best_month_name,
-            value=format_compact_currency(
-                best_month["average_nett_sales"]
-            ),
-        )
+    with insight_columns[2], st.container(border=True, key="insight-growth"):
+        st.markdown("**Overall Sales Growth**")
+        first_year, last_year = annual_sales.iloc[0], annual_sales.iloc[-1]
+        if len(annual_sales) >= 2 and first_year["nett_sales"] != 0:
+            growth = (
+                (last_year["nett_sales"] - first_year["nett_sales"])
+                / first_year["nett_sales"]
+                * 100
+            )
+            st.metric(
+                f"{int(first_year['year'])} to {int(last_year['year'])}", f"{growth:+.2f}%"
+            )
+            st.caption("Perubahan penjualan antara tahun pertama dan terakhir yang dipilih.")
+        else:
+            st.metric("Pertumbuhan periode", "—")
+            st.caption(
+                "Pilih setidaknya dua tahun dengan penjualan awal yang dapat dibandingkan."
+            )
 
-        st.caption(
-            "Berdasarkan rata-rata total nett sales "
-            "bulanan dari tahun-tahun yang dipilih."
-        )
+    with st.expander("Detail insight tahunan dan kategori cabang"):
+        best_column, lowest_column, leading_column = st.columns(3)
+        highest_year = annual_sales.loc[annual_sales["nett_sales"].idxmax()]
+        lowest_year = annual_sales.loc[annual_sales["nett_sales"].idxmin()]
+        with best_column:
+            st.markdown("**Best Performing Year**")
+            st.metric("Highest Nett Sales", str(int(highest_year["year"])))
+            st.caption(
+                f"Total nett sales {format_compact_currency(highest_year['nett_sales'])}."
+            )
+        with lowest_column:
+            st.markdown("**Lowest Performing Year**")
+            st.metric("Lowest Nett Sales", str(int(lowest_year["year"])))
+            st.caption(
+                f"Total nett sales {format_compact_currency(lowest_year['nett_sales'])}."
+            )
+        with leading_column:
+            top_category = category_sales.iloc[0]
+            category_total = category_sales["nett_sales"].sum()
+            contribution = (
+                top_category["nett_sales"] / category_total * 100 if category_total != 0 else 0
+            )
+            st.markdown("**Leading Branch Category**")
+            st.metric(
+                str(top_category["branch_category"]),
+                format_compact_currency(top_category["nett_sales"]),
+            )
+            st.caption(f"Kontribusi terhadap total penjualan {contribution:.2f}%.")
 
-# =========================================================
-# 10. FOOTER
-# =========================================================
-
-st.divider()
-
-st.caption(
-    "Kimia Farma Business Intelligence | "
-    "Business Performance Analysis 2020–2023"
-)
+st.caption("Kimia Farma Business Intelligence · Business Performance Analysis 2020–2023")
