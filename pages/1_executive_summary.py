@@ -598,39 +598,6 @@ with city_tab, st.container(border=True, key="city-diagnostics"):
         st.caption(
             "Peringkat menggunakan total penjualan pada seluruh tahun dan filter yang dipilih."
         )
-        with st.expander("Detail kota pada peringkat"):
-            detail = ranked_cities[
-                [
-                    "kota",
-                    "provinsi",
-                    "nett_sales",
-                    "total_transactions",
-                    "branch_coverage",
-                    "average_transaction_value",
-                    "average_transaction_rating",
-                ]
-            ].copy()
-            detail["nett_sales"] = detail["nett_sales"].map(format_currency)
-            detail["total_transactions"] = detail["total_transactions"].map(format_number)
-            detail["branch_coverage"] = detail["branch_coverage"].map(format_number)
-            detail["average_transaction_value"] = detail["average_transaction_value"].map(
-                format_currency
-            )
-            detail["average_transaction_rating"] = detail["average_transaction_rating"].map(
-                format_rating
-            )
-            detail = detail.rename(
-                columns={
-                    "kota": "Kota",
-                    "provinsi": "Provinsi",
-                    "nett_sales": "Penjualan Bersih",
-                    "total_transactions": "Transaksi",
-                    "branch_coverage": "Cabang Tercatat",
-                    "average_transaction_value": "Rata-rata Nilai Transaksi",
-                    "average_transaction_rating": "Rating Transaksi",
-                }
-            )
-            st.dataframe(detail, hide_index=True, width="stretch")
 
 with yoy_tab, st.container(border=True, key="city-yoy-diagnostics"):
     st.markdown("**5 Kota dengan Penurunan Penjualan YoY Terbesar**")
@@ -696,35 +663,8 @@ with yoy_tab, st.container(border=True, key="city-yoy-diagnostics"):
         show_chart(figure, "city-decline-chart", height=370)
     st.caption(
         "Persentase dihitung untuk kota dengan data pada kedua tahun dan penjualan tahun "
-        "sebelumnya positif. Kelengkapan data setiap kota tersedia pada tabel detail."
+        "sebelumnya positif."
     )
-    with st.expander("Detail perbandingan seluruh kota"):
-        detail = city_yoy[
-            [
-                "kota",
-                "provinsi",
-                "nett_sales_previous",
-                "nett_sales_current",
-                "change_amount",
-                "yoy_percent",
-                "status",
-            ]
-        ].copy()
-        for column in ["nett_sales_previous", "nett_sales_current", "change_amount"]:
-            detail[column] = detail[column].map(format_currency)
-        detail["yoy_percent"] = detail["yoy_percent"].map(format_yoy)
-        detail = detail.rename(
-            columns={
-                "kota": "Kota",
-                "provinsi": "Provinsi",
-                "nett_sales_previous": f"Penjualan {previous_year}",
-                "nett_sales_current": f"Penjualan {current_year}",
-                "change_amount": "Perubahan Nominal",
-                "yoy_percent": "YoY",
-                "status": "Status Data",
-            }
-        )
-        st.dataframe(detail, hide_index=True, width="stretch")
 
 with margin_tab, st.container(border=True, key="branch-margin-diagnostics"):
     st.markdown("**Peringkat Margin Estimasi Laba Kotor Cabang**")
@@ -811,41 +751,6 @@ with margin_tab, st.container(border=True, key="branch-margin-diagnostics"):
         )
         figure.update_layout(showlegend=False, bargap=0.3)
         show_chart(figure, "branch-margin-chart", height=370)
-        with st.expander("Detail cabang pada peringkat"):
-            detail = ranked_branches[
-                [
-                    "branch_id",
-                    "branch_name",
-                    "kota",
-                    "provinsi",
-                    "nett_sales",
-                    "estimated_gross_profit",
-                    "estimated_gross_profit_margin",
-                    "total_transactions",
-                    "rating_branch",
-                ]
-            ].copy()
-            for column in ["nett_sales", "estimated_gross_profit"]:
-                detail[column] = detail[column].map(format_currency)
-            detail["estimated_gross_profit_margin"] = detail[
-                "estimated_gross_profit_margin"
-            ].map(format_percentage)
-            detail["total_transactions"] = detail["total_transactions"].map(format_number)
-            detail["rating_branch"] = detail["rating_branch"].map(format_rating)
-            detail = detail.rename(
-                columns={
-                    "branch_id": "ID Cabang",
-                    "branch_name": "Nama Cabang",
-                    "kota": "Kota",
-                    "provinsi": "Provinsi",
-                    "nett_sales": "Penjualan Bersih",
-                    "estimated_gross_profit": "Estimasi Laba Kotor",
-                    "estimated_gross_profit_margin": "Margin",
-                    "total_transactions": "Transaksi",
-                    "rating_branch": "Rating Cabang",
-                }
-            )
-            st.dataframe(detail, hide_index=True, width="stretch")
     st.caption(
         "Margin dihitung dari total estimasi laba kotor dibagi total penjualan bersih "
         "pada periode terpilih, untuk cabang dengan penjualan bersih positif."
