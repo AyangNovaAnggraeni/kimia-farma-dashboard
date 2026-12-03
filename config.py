@@ -11,7 +11,7 @@ DATA_DIR = PROJECT_DIR / "data"
 ASSETS_DIR = PROJECT_DIR / "assets"
 DOCS_DIR = PROJECT_DIR / "docs"
 
-DATA_FILE = DATA_DIR / "kf_analisis_penjualan_derived.csv"
+DATA_FILE = DATA_DIR / "kf_analisis_penjualan_derived.csv.gz"
 LOGO_FILE = ASSETS_DIR / "logo.png"
 STYLE_FILE = ASSETS_DIR / "styles.css"
 

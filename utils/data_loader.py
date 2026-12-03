@@ -15,7 +15,7 @@ def load_sales_data() -> pd.DataFrame:
         )
 
     # 2. Load dataset
-    df = pd.read_csv(DATA_FILE)
+    df = pd.read_csv(DATA_FILE, compression="gzip")
 
     # 3. Standardize date
     df["date"] = pd.to_datetime(
