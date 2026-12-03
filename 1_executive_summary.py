@@ -10,6 +10,7 @@ from utils.aggregations import (
     aggregate_by_dimension,
     aggregate_by_period,
 )
+from pathlib import Path
 from utils.data_loader import load_sales_data
 from utils.formatters import (
     format_compact_currency,
@@ -260,9 +261,31 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-st.title("Dashboard Kinerja Kimia Farma (2020-2023)")
-st.markdown("**Ringkasan Eksekutif**")
-st.caption("Ringkasan penjualan, estimasi laba, dan performa wilayah berdasarkan filter aktif.")
+logo_col, title_col = st.columns([1, 8], vertical_alignment="center")
+
+with logo_col:
+    st.image(
+        "assets/logo.png",
+        width=100
+    )
+
+with title_col:
+    st.markdown(
+        """
+        <h1 style="color:#123B66; margin-bottom:0;">
+            Dashboard Kinerja Kimia Farma
+        </h1>
+        <p style="color:#64748B; margin-top:4px;">
+            BUSINESS INTELLIGENCE · 2020–2023
+        </p>
+        """,
+        unsafe_allow_html=True
+    )
+
+st.markdown("### Ringkasan Eksekutif")
+st.caption(
+    "Ringkasan penjualan, estimasi laba, dan performa wilayah berdasarkan filter aktif."
+)
 
 df = load_sales_data()
 filtered_df, comparison_df, filter_state = render_filters(df)
