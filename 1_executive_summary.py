@@ -345,24 +345,61 @@ with st.container(border=True, key="monthly-sales"):
         average_monthly_sales["value_miliar"] = (
             average_monthly_sales["average_nett_sales"] / BILLION
         )
+
+        # 1. Tentukan kategori warna berdasarkan nilai penjualan
+        average_monthly_sales["bar_category"] = "Bulan lainnya"
+
+        valid_sales = average_monthly_sales["average_nett_sales"].dropna()
+
+        if valid_sales.nunique() > 1:
+            highest_value = valid_sales.max()
+            lowest_value = valid_sales.min()
+
+            average_monthly_sales.loc[
+                average_monthly_sales["average_nett_sales"] == highest_value,
+                "bar_category"
+            ] = "Tertinggi"
+
+            average_monthly_sales.loc[
+                average_monthly_sales["average_nett_sales"] == lowest_value,
+                "bar_category"
+            ] = "Terendah"
+
+        # 2. Buat grafik dengan warna berdasarkan kategori
         figure = px.bar(
             average_monthly_sales,
             x="month_name",
             y="value_miliar",
+            color="bar_category",
+            category_orders={
+                "bar_category": [
+                    "Tertinggi",
+                    "Terendah",
+                    "Bulan lainnya"
+                ]
+            },
+            color_discrete_map={
+                "Tertinggi": "#16A34A",
+                "Terendah": "#DC4545",
+                "Bulan lainnya": "#7CA1D6",
+            },
             custom_data=["average_nett_sales"],
             text=[
                 format_compact_currency(value)
                 for value in average_monthly_sales["average_nett_sales"]
             ],
         )
+
         figure.update_traces(
-            marker_color=[
-                MONTH_COLORS[int(month) - 1] for month in average_monthly_sales["month"]
-            ],
             textposition="outside",
             cliponaxis=False,
-            hovertemplate="<b>%{x}</b><br>Rata-rata Penjualan Bersih: Rp%{customdata[0]:,.0f}<extra></extra>",
+            hovertemplate=(
+                "<b>%{x}</b>"
+                "<br>Rata-rata Penjualan Bersih: Rp%{customdata[0]:,.0f}"
+                "<extra></extra>"
+            ),
         )
+        
         figure.update_xaxes(
             title="Bulan", showgrid=False, categoryorder="array", categoryarray=MONTH_NAMES
         )
@@ -372,8 +409,19 @@ with st.container(border=True, key="monthly-sales"):
             ticksuffix=" M",
             gridcolor="#E8EDF5",
         )
-        figure.update_layout(showlegend=False, bargap=0.25)
-        show_chart(figure, "monthly-sales-chart", height=360)
+        figure.update_layout(
+            showlegend=True,
+            legend=dict(
+                title=None,
+                orientation="h",
+                yanchor="bottom",
+                y=1.02,
+                xanchor="right",
+                x=1,
+            ),
+            bargap=0.25,
+        )
+        show_chart(figure, "monthly-sales-chart", height=380)
 
 with st.container(border=True, key="sales-heatmap"):
     st.subheader("Heatmap Penjualan Bulanan")
