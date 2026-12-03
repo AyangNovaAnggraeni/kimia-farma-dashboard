@@ -260,7 +260,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-st.title("Dasbor Kinerja Kimia Farma")
+st.title("Dashboard Kinerja Kimia Farma (2020-2023)")
 st.markdown("**Ringkasan Eksekutif**")
 st.caption("Ringkasan penjualan, estimasi laba, dan performa wilayah berdasarkan filter aktif.")
 
