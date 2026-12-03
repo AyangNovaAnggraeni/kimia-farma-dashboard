@@ -215,51 +215,157 @@ st.set_page_config(
     layout="wide",
 )
 
+
 st.markdown(
     """
     <style>
-    .block-container {max-width: 1480px; padding-top: 2rem; padding-bottom: 2rem;}
+
+    /* ==============================
+       GLOBAL LAYOUT
+    ============================== */
+    .block-container {
+        max-width: 1480px;
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+    }
+
+    /* ==============================
+       SIDEBAR - CORPORATE NAVY
+    ============================== */
+    [data-testid="stSidebar"] {
+        background-color: #123B66;
+    }
+
+    /* Sidebar text */
+    [data-testid="stSidebar"] p,
+    [data-testid="stSidebar"] label,
+    [data-testid="stSidebar"] h1,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3 {
+        color: #FFFFFF;
+    }
+
+    /* Sidebar help / tooltip icon */
+    [data-testid="stSidebar"] [data-testid="stTooltipIcon"] {
+        color: #FFFFFF !important;
+        opacity: 1 !important;
+    }
+
+    [data-testid="stSidebar"] [data-testid="stTooltipIcon"] svg {
+        fill: none !important;
+        stroke: #FFFFFF !important;
+    }
+
+    /* Help icon hover */
+    [data-testid="stSidebar"] [data-testid="stTooltipIcon"]:hover {
+        color: #93C5FD !important;
+    }
+
+    /* Sidebar captions and descriptions */
+    [data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
+        color: #CBD5E1;
+    }
+
+    /* Sidebar divider */
+    [data-testid="stSidebar"] hr {
+        border-color: #365575;
+    }
+
+    /* Sidebar input and select backgrounds */
+    [data-testid="stSidebar"] [data-baseweb="select"] > div {
+        background-color: #FFFFFF;
+        border-color: #CBD5E1;
+    }
+
+    /* Sidebar input text */
+    [data-testid="stSidebar"] [data-baseweb="select"] input,
+    [data-testid="stSidebar"] [data-baseweb="select"] div {
+        color: #123B66;
+    }
+
+    /* ==============================
+       CHART CONTAINERS
+    ============================== */
     .st-key-annual-sales, .st-key-annual-profit,
     .st-key-monthly-sales, .st-key-sales-heatmap,
     .st-key-province-sales, .st-key-branch-category,
-    .st-key-city-diagnostics, .st-key-city-yoy-diagnostics, .st-key-branch-margin-diagnostics {
+    .st-key-city-diagnostics, .st-key-city-yoy-diagnostics,
+    .st-key-branch-margin-diagnostics {
         border-radius: 18px;
         box-shadow: 0 4px 18px rgba(15,23,42,0.04);
     }
-    .st-key-insight-province {border-top: 3px solid #F59E0B; border-radius: 16px;}
-    .st-key-insight-month {border-top: 3px solid #8B5CF6; border-radius: 16px;}
-    .st-key-insight-growth {border-top: 3px solid #10B981; border-radius: 16px;}
+
+    /* ==============================
+       INSIGHT CARDS
+    ============================== */
+    .st-key-insight-province {
+        border-top: 3px solid #F59E0B;
+        border-radius: 16px;
+    }
+
+    .st-key-insight-month {
+        border-top: 3px solid #8B5CF6;
+        border-radius: 16px;
+    }
+
+    .st-key-insight-growth {
+        border-top: 3px solid #10B981;
+        border-radius: 16px;
+    }
+
     .st-key-key-insights [data-testid="stMetricValue"] {
         font-size: clamp(1.35rem, 2vw, 1.9rem);
     }
+
+    /* ==============================
+       RESPONSIVE LAYOUT
+    ============================== */
     @media (max-width: 1100px) {
-        .st-key-performance-overview [data-testid="stHorizontalBlock"] {flex-wrap: wrap;}
+        .st-key-performance-overview [data-testid="stHorizontalBlock"] {
+            flex-wrap: wrap;
+        }
+
         .st-key-performance-overview [data-testid="stColumn"] {
-            flex: 1 1 calc(50% - 0.5rem); max-width: calc(50% - 0.5rem); min-width: 0;
+            flex: 1 1 calc(50% - 0.5rem);
+            max-width: calc(50% - 0.5rem);
+            min-width: 0;
         }
     }
+
     @media (max-width: 900px) {
         .st-key-annual-row [data-testid="stHorizontalBlock"],
         .st-key-regional-row [data-testid="stHorizontalBlock"],
-        .st-key-key-insights [data-testid="stHorizontalBlock"] {flex-wrap: wrap;}
+        .st-key-key-insights [data-testid="stHorizontalBlock"] {
+            flex-wrap: wrap;
+        }
+
         .st-key-annual-row [data-testid="stColumn"],
         .st-key-regional-row [data-testid="stColumn"],
         .st-key-key-insights [data-testid="stColumn"] {
-            flex: 1 1 100%; max-width: 100%; min-width: 0;
+            flex: 1 1 100%;
+            max-width: 100%;
+            min-width: 0;
         }
     }
+
     @media (max-width: 600px) {
         .st-key-performance-overview [data-testid="stColumn"] {
-            flex: 1 1 100%; max-width: 100%;
+            flex: 1 1 100%;
+            max-width: 100%;
         }
     }
+
     @media (max-width: 768px) {
-        .block-container {padding-top: 1.2rem;}
+        .block-container {
+            padding-top: 1.2rem;
+        }
     }
+
     </style>
     """,
     unsafe_allow_html=True,
 )
+
 
 logo_col, title_col = st.columns([1, 8], vertical_alignment="center")
 
