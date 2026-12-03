@@ -94,7 +94,10 @@ def render_kpi_cards(
             "key": "atv",
             "label": "Rata-rata Nilai Transaksi",
             "value": format_currency(kpis["average_transaction_value"]),
-            "delta": None,
+            "delta": _get_yoy_delta(
+                yoy_result,
+                "average_transaction_value"
+            ),
             "trend": "average_transaction_value",
             "help": "Penjualan bersih dibagi jumlah transaksi unik.",
         },

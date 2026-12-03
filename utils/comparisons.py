@@ -102,6 +102,40 @@ def calculate_yoy(
             "percentage_change": percentage_change,
         }
 
+    # 4. Calculate Average Transaction Value (ATV)
+    current_atv = (
+        current_period["nett_sales"].sum()
+        / current_period["transaction_id"].nunique()
+        if current_period["transaction_id"].nunique() > 0
+        else None
+    )
+
+    previous_atv = (
+        previous_period["nett_sales"].sum()
+        / previous_period["transaction_id"].nunique()
+        if previous_period["transaction_id"].nunique() > 0
+        else None
+    )
+
+    atv_change = (
+        current_atv - previous_atv
+        if current_atv is not None and previous_atv is not None
+        else None
+    )
+
+    atv_percentage_change = (
+        (atv_change / previous_atv) * 100
+        if atv_change is not None and previous_atv != 0
+        else None
+    )
+
+    results["average_transaction_value"] = {
+        "current": current_atv,
+        "previous": previous_atv,
+        "change": atv_change,
+        "percentage_change": atv_percentage_change,
+    }
+
     return {
         "available": True,
         "current_year": current_year,
